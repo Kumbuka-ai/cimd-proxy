@@ -177,6 +177,6 @@ class TestAuthorizeExpiry:
             exp=int(time.time()) + 300,
         )
         blob = fernet.decrypt(codec.pack_authorize(env).encode("ascii"))
-        expired = fernet.encrypt_at_time(blob, int(time.time()) - 0).decode("ascii")
+        expired = fernet.encrypt_at_time(blob, int(time.time()) - 700).decode("ascii")
         with pytest.raises(EnvelopeError, match="invalid or expired"):
             codec.open_authorize(expired)
