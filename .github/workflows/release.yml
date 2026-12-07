@@ -10,6 +10,20 @@ on:
     tags:
       - "v*"
 
+# ONE RUN PER TAG AT A TIME, AND NONE IS CANCELLED.
+#
+# The group is the workflow plus the tag the push carries (github.ref_name).
+# This workflow starts on a tag push only and has no workflow_dispatch, so the
+# tag of the push is the resolved tag. A second run for the same tag (a re-run
+# of a failed job, a retry by the release agent) waits for the first instead
+# of racing it to the registry. cancel-in-progress stays false: a release that
+# is half way through its push must finish, not be cut off by a retry. What
+# the waiting run finds when it starts is the tag gate's business (job image,
+# "tag gate").
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   image:
     runs-on: apollo
@@ -25,6 +39,85 @@ jobs:
       MIGRATIONS_IMAGE_NAME: kumbuka-ai/cimd-proxy-migrations
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # The registry login comes before the tag gate below, which has to read
+      # the registry before the version is checked or anything is built. It
+      # used to stand after the version check and the QEMU and Buildx setup.
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # A PUBLISHED VERSION IS NEVER PUBLISHED AGAIN.
+      #
+      # A second run on the same tag — a retry by the release agent, a re-run
+      # of a failed job — would otherwise build NEW images and push them under
+      # vX.Y.Z, silently overwriting the images clients already pinned, and
+      # :latest would jump to that second build. For the migrations image that
+      # also changes what a migration check reads out of the published image.
+      # The concurrency group above only serialises such runs; this step is
+      # what stops the later one. It runs before the version check and before
+      # anything is built, so a refused run costs a registry lookup, not a
+      # build.
+      #
+      # This job pushes both images, so the gate checks both, each in the one
+      # version form this file publishes (the tag itself, vX.Y.Z; :latest is
+      # not a version and is not checked):
+      #   ghcr.io/kumbuka-ai/cimd-proxy             ("Build and push")
+      #   ghcr.io/kumbuka-ai/cimd-proxy-migrations  ("Build and push the
+      #                                              migrations image")
+      #
+      # Three answers, and only one of them is green:
+      #   exists     -> RED, naming image, tag and digest; nothing is built or
+      #                 pushed.
+      #   not found  -> GREEN, naming every name checked — and only when the
+      #                 registry says "not found" in so many words for each.
+      #   anything else (denied, unauthorized, timeout, a tool error, no
+      #   buildx) -> RED as UNKNOWN. A refusal is never read as absence: a
+      #   gate that turns green on "denied" is a gate that turns green when the
+      #   token lost its scope, which is exactly when it is needed.
+      #
+      # It runs on every event that starts this workflow (a tag push). Who
+      # publishes is not changed by this step.
+      - name: tag gate (the version is not yet published)
+        env:
+          IMAGES: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }} ${{ env.REGISTRY }}/${{ env.MIGRATIONS_IMAGE_NAME }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          if ! docker buildx version >/dev/null 2>&1; then
+            echo "::error::tag gate: docker buildx is not available on this runner — the state of $TAG in $IMAGES is UNKNOWN, refusing to continue"
+            exit 1
+          fi
+          checked=""
+          for repo in $IMAGES; do
+            ref="$repo:$TAG"
+            if out="$(timeout 60 docker buildx imagetools inspect "$ref" 2>&1)"; then
+              digest="$(printf '%s\n' "$out" | awk '/^Digest:/ { print $2; exit }')"
+              if [ -z "$digest" ]; then
+                echo "$out" >&2
+                echo "::error::tag gate: $ref answered without a digest — its state is UNKNOWN, refusing to continue"
+                exit 1
+              fi
+              echo "::error::tag gate RED: $ref is already published as $digest — refusing to build or publish it again"
+              exit 1
+            else
+              rc=$?
+            fi
+            echo "$out" >&2
+            if [ "$rc" -ne 124 ] \
+              && ! printf '%s\n' "$out" | grep -Eqi 'denied|unauthori[sz]ed|forbidden|timeout|timed out' \
+              && printf '%s\n' "$out" | grep -Fq -e "$ref: not found" -e "manifest unknown"; then
+              echo "$ref: not found"
+              checked="$checked $ref"
+              continue
+            fi
+            echo "::error::tag gate: the registry did not answer 'not found' for $ref (exit $rc) — its state is UNKNOWN, refusing to continue"
+            exit 1
+          done
+          echo "tag gate GREEN: none of$checked is published"
 
       # The tag names the release; src/cimd_proxy/__init__.py names the version
       # the wheel and the running app report. An image whose tag and reported
@@ -43,13 +136,6 @@ jobs:
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      - name: Log in to GHCR
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Derive tags
         id: tags
