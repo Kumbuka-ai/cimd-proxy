@@ -156,11 +156,15 @@ class TestExistingEnvelopesUnchanged:
 
 
 class TestAuthorizeExpiry:
-    def test_expired_envelope_refused(
-        self, codec: EnvelopeCodec, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # AuthorizeEnvelope carries a Fernet TTL of 600 seconds; forge an
-        # envelope, then advance the Fernet clock via monkeypatching.
+    def test_expired_envelope_refused(self) -> None:
+        # AuthorizeEnvelope carries a Fernet TTL of 600 seconds. Re-issue a
+        # packed envelope with a creation time 700 seconds in the past through
+        # Fernet's public encrypt_at_time, so the TTL check in decrypt sees a
+        # genuinely expired token against the real clock -- whichever clock
+        # the library reads.
+        key = Fernet.generate_key()
+        codec = EnvelopeCodec(key)
+        fernet = Fernet(key)
         env = AuthorizeEnvelope(
             correlation_id="c",
             client_id="cid",
@@ -172,11 +176,7 @@ class TestAuthorizeExpiry:
             scope="openid",
             exp=int(time.time()) + 300,
         )
-        token = codec.pack_authorize(env)
-        # Move Fernet's internal clock forward past the TTL.
-        import cryptography.fernet as fmod
-
-        real_time = fmod.time.time
-        monkeypatch.setattr(fmod.time, "time", lambda: real_time() + 700)
-        with pytest.raises(EnvelopeError):
-            codec.open_authorize(token)
+        blob = fernet.decrypt(codec.pack_authorize(env).encode("ascii"))
+        expired = fernet.encrypt_at_time(blob, int(time.time()) - 700).decode("ascii")
+        with pytest.raises(EnvelopeError, match="invalid or expired"):
+            codec.open_authorize(expired)
