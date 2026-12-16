@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Johannes Bayer-Albert
+# Copyright (c) 2026 JBAConsult - Architekturberatung Johannes Bayer-Albert
 # SPDX-License-Identifier: Apache-2.0
 
 """Unit tests for :mod:`cimd_proxy.redirect_uri` — the RFC 8252 §7.3/§8.3 rule."""

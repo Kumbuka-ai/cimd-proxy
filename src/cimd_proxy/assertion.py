@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Johannes Bayer-Albert
+# Copyright (c) 2026 JBAConsult - Architekturberatung Johannes Bayer-Albert
 # SPDX-License-Identifier: Apache-2.0
 
 """Signed assertions for the JWT Authorization Grant (RFC 7523), and their JWKS.

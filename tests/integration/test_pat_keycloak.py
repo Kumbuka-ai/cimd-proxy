@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Johannes Bayer-Albert
+# Copyright (c) 2026 JBAConsult - Architekturberatung Johannes Bayer-Albert
 # SPDX-License-Identifier: Apache-2.0
 
 """End to end: the proxy, a real PostgreSQL and a real Keycloak of the production version.

@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Johannes Bayer-Albert
+# Copyright (c) 2026 JBAConsult - Architekturberatung Johannes Bayer-Albert
 # SPDX-License-Identifier: Apache-2.0
 
 """RP8 — personal access tokens: the gates the proxy itself enforces.

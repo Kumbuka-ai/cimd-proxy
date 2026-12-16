@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 Johannes Bayer-Albert
+# Copyright (c) 2026 JBAConsult - Architekturberatung Johannes Bayer-Albert
 # SPDX-License-Identifier: Apache-2.0
 #
 # deploy/pat-smoke.sh — a personal access token end to end, from outside.

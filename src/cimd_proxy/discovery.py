@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Johannes Bayer-Albert
+# Copyright (c) 2026 JBAConsult - Architekturberatung Johannes Bayer-Albert
 # SPDX-License-Identifier: Apache-2.0
 
 """RFC 8414 discovery document (also served at ``/.well-known/openid-configuration``).
