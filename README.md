@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: 2026 Johannes Bayer-Albert
+Copyright (c) 2026 JBAConsult - Architekturberatung Johannes Bayer-Albert
 SPDX-License-Identifier: Apache-2.0
 -->
 
@@ -450,4 +450,4 @@ Its CI uses the shared security gates of
 
 Apache-2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 
-Copyright 2026 Johannes Bayer-Albert.
+Copyright (c) 2026 JBAConsult - Architekturberatung Johannes Bayer-Albert.

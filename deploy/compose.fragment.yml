@@ -1,10 +1,13 @@
+# Copyright (c) 2026 JBAConsult - Architekturberatung Johannes Bayer-Albert
+# SPDX-License-Identifier: Apache-2.0
+
 services:
   # Personal-access-token schema migrations, same tag as the proxy. It reads
   # the FLYWAY_* lines of deploy.env; with FLYWAY_USER and FLYWAY_PASSWORD
   # absent or empty (tokens off) it exits 0 without touching a database, so the
   # proxy can always wait for it.
   cimd-proxy-migrate:
-    image: ghcr.io/kumbuka-ai/cimd-proxy-migrations:v0.5.0
+    image: ghcr.io/kumbuka-ai/cimd-proxy-migrations:v0.6.1
     restart: "no"
     env_file:
       - deploy.env
@@ -12,7 +15,7 @@ services:
       - edge
 
   cimd-proxy:
-    image: ghcr.io/kumbuka-ai/cimd-proxy:v0.5.0
+    image: ghcr.io/kumbuka-ai/cimd-proxy:v0.6.1
     restart: unless-stopped
     depends_on:
       cimd-proxy-migrate:
