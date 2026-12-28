@@ -25,7 +25,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # -------------------------------------------------------------------------
+  # THE CHANGELOG GATE (docs/changelog.md of Kumbuka-ai/workflows): a tag
+  # whose version has no section in CHANGELOG.md, an empty or doubled one,
+  # the unrewritten generated draft, or in a public repository an internal
+  # address is red here, naming why, and the jobs that build, publish and
+  # release wait for it and do not start. It reads the tagged tree: the tag a
+  # push carries.
+  # -------------------------------------------------------------------------
+  changelog:
+    name: changelog section of the tag
+    runs-on: apollo
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.ref }}
+      - uses: Kumbuka-ai/workflows/.github/actions/changelog-release@65121e9e8f4400a9209f781e98b2df2847fddb96 # main
+        with:
+          tag: ${{ github.ref_name }}
+
   image:
+    needs: [changelog]
     runs-on: apollo
     permissions:
       contents: read
@@ -179,3 +202,39 @@ jobs:
             org.opencontainers.image.title=cimd-proxy-migrations
             org.opencontainers.image.description=Flyway schema migrations of the cimd-proxy personal-access-token store.
             org.opencontainers.image.licenses=Apache-2.0
+
+  # -------------------------------------------------------------------------
+  # The GitHub release, last, so that it never names an image that was not
+  # pushed: the tag's section of CHANGELOG.md as its text, then the two
+  # images. A re-run on a tag whose release exists writes the same text into it.
+  # -------------------------------------------------------------------------
+  github-release:
+    name: github release
+    needs: [image]
+    runs-on: apollo
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.ref }}
+
+      - id: changelog
+        uses: Kumbuka-ai/workflows/.github/actions/changelog-release@65121e9e8f4400a9209f781e98b2df2847fddb96 # main
+        with:
+          tag: ${{ github.ref_name }}
+
+      - name: gh release create
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          CHANGELOG_NOTES: ${{ steps.changelog.outputs.notes-file }}
+        run: |
+          set -euo pipefail
+          {
+            cat "$CHANGELOG_NOTES"
+            printf '\n## Container images\n\n```\nghcr.io/kumbuka-ai/cimd-proxy:%s\nghcr.io/kumbuka-ai/cimd-proxy-migrations:%s\n```\n' "$TAG" "$TAG"
+          } > release-notes.md
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file release-notes.md \
+            || gh release edit "$TAG" --notes-file release-notes.md
